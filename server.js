@@ -29,7 +29,13 @@ const page = `<!doctype html>
 </body>
 </html>`;
 
+const VERSION = process.env.APP_VERSION || require('./package.json').version;
+
 http.createServer((req, res) => {
+  if (req.url === '/version') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ version: VERSION }));
+  }
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ status: 'ok' }));
