@@ -24,9 +24,12 @@ Railway builds this repo (Railpack) into the `web` service of project
 
 ```bash
 git push origin main          # 1. land the change
-./ops/railway.sh deploy       # 2. release it
+./ops/railway.sh deploy       # 2. release it (deploys the checked-out sha)
 ./ops/railway.sh status       # 3. verify /version + /health
 ```
+
+`deploy` sends the sha of your current `HEAD` to Railway. Pass one explicitly to
+ship something else: `./ops/railway.sh deploy <sha>`.
 
 > **Why two steps:** Railway's GitHub App is not installed on the `NinjaTechAI`
 > org, so push-to-deploy triggers can't be created (`deploymentTriggerCreate`
@@ -44,8 +47,13 @@ git push origin main          # 1. land the change
 `rollback` re-promotes an already-built image, so it takes seconds and cannot
 fail on a build error. To roll *forward* again, run `deploy`.
 
-**Tested:** rollback exercised end-to-end on 2026-08-17 — `v1.1.0` → rollback →
-`v1.0.0` served → `deploy` → `v1.1.0` restored.
+`rollback` targets the most recent deployment that is not the one currently
+serving traffic. Superseded deployments report status `REMOVED` but stay
+rollback-able, so the script keys off `canRollback` rather than `SUCCESS`.
+
+**Tested:** exercised end-to-end on 2026-08-17 — `v1.1.0` live → `rollback` →
+previous build served (`/version` returned the landing page, i.e. the endpoint
+did not yet exist) → `deploy` → `v1.1.0` restored. Each switch took <15s.
 
 ## Ops
 

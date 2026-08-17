@@ -36,7 +36,11 @@ deployments() {
 
 case "${1:-}" in
   deploy)
-    gql "{\"query\":\"mutation{serviceInstanceRedeploy(serviceId:\\\"$SERVICE_ID\\\",environmentId:\\\"$ENVIRONMENT_ID\\\")}\"}"
+    # Ship the commit that is checked out here. `serviceInstanceRedeploy` would
+    # only re-release the build Railway already has, so it must be a fresh sha.
+    sha=${2:-$(git rev-parse HEAD)}
+    echo "deploying $sha"
+    gql "{\"query\":\"mutation{serviceInstanceDeploy(serviceId:\\\"$SERVICE_ID\\\",environmentId:\\\"$ENVIRONMENT_ID\\\",commitSha:\\\"$sha\\\")}\"}"
     echo "deploy triggered — watch: $0 status"
     ;;
   rollback)
@@ -44,10 +48,12 @@ case "${1:-}" in
     prev=$(deployments 10 | python3 -c "
 import sys, json
 nodes = [e['node'] for e in json.load(sys.stdin)['data']['deployments']['edges']]
-ok = [n for n in nodes if n['status'] == 'SUCCESS']
-if len(ok) < 2:
-    sys.exit('no previous successful deployment to roll back to')
-print(ok[1]['id'])
+# Superseded deployments show up as REMOVED, so key off canRollback and skip
+# nodes[0] — that is the one currently serving traffic.
+candidates = [n for n in nodes[1:] if n['canRollback'] and n['status'] != 'FAILED']
+if not candidates:
+    sys.exit('no previous deployment to roll back to')
+print(candidates[0]['id'])
 ")
     echo "rolling back to $prev"
     gql "{\"query\":\"mutation{deploymentRollback(id:\\\"$prev\\\")}\"}"
